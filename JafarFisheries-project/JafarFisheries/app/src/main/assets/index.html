@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Jafar Fisheries</title>
+<meta name="claude:search" content="Jafar Fisheries is a Bengali app for a fish pond: record fish sales, stocking, daily feed, treatments and expenses, see totals and dues, and back up data.">
+<style>
+:root{color-scheme:light;--bg:#eef6f7;--card:#fff;--tx:#10272c;--mu:#5b7479;--ac:#066b74;--on:#fff;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0b181b;--card:#14262a;--tx:#e6f2f3;--mu:#93acb0;--ac:#4cc3cc;--on:#06282b}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0b181b;--card:#14262a;--tx:#e6f2f3;--mu:#93acb0;--ac:#4cc3cc;--on:#06282b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px system-ui,sans-serif;padding-bottom:20px}
+header{background:var(--ac);color:var(--on);padding:16px;font-size:22px;font-weight:700}
+nav{display:flex;gap:6px;overflow-x:auto;padding:10px}
+button{font:inherit;border:1px solid var(--ac);background:var(--card);color:var(--tx);border-radius:10px;padding:9px 14px;white-space:nowrap}
+button.on{background:var(--ac);color:var(--on)}
+main{padding:0 12px;max-width:640px;margin:auto}
+.c{background:var(--card);border-radius:14px;padding:14px;margin:10px 0}
+label{display:block;margin:8px 0;color:var(--mu);font-size:14px}
+input,select,textarea{display:block;width:100%;margin-top:4px;padding:10px;font:inherit;border-radius:8px;border:1px solid var(--mu);background:var(--bg);color:var(--tx)}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g .c{margin:0}b.n{display:block;font-size:20px}small{color:var(--mu)}
+</style></head><body>
+<header>🐟 Jafar Fisheries</header><nav id="nav"></nav><main id="m"></main>
+<script>
+const F=(k,l,t='text',r)=>({k,l,t,r});
+const D=F('date','তারিখ','date',1),P=F('pond','পুকুরের নাম'),N=F('note','মন্তব্য');
+const S={
+sale:['বিক্রি',[D,F('fish','মাছের নাম','text',1),F('kg','কেজি','number',1),F('rate','প্রতি কেজি দাম (৳)','number',1),F('buyer','ক্রেতার নাম','text',1),F('phone','ক্রেতার মোবাইল','tel'),F('paid','জমা টাকা (খালি = পুরো পরিশোধ)','number'),P,N]],
+stock:['পোনা ছাড়া',[D,P,F('fish','মাছের নাম','text',1),F('qty','সংখ্যা (টি)','number',1),F('kg','মোট ওজন (কেজি)','number'),F('cost','খরচ (৳)','number'),N]],
+feed:['খাবার',[D,P,F('item','খাবারের নাম','text',1),F('kg','পরিমাণ (কেজি)','number',1),F('cost','খরচ (৳)','number'),N]],
+treat:['ট্রিটমেন্ট',[D,P,{k:'kind',l:'ধরন',o:['পুকুর/পানি','মাছ']},F('item','ওষুধ/কাজ (চুন, লবণ ইত্যাদি)','text',1),F('dose','পরিমাণ/মাত্রা'),F('cost','খরচ (৳)','number'),F('next','পরবর্তী তারিখ','date'),N]],
+cost:['অন্য খরচ',[D,F('item','খরচের বিবরণ (শ্রমিক, বিদ্যুৎ, জাল)','text',1),F('cost','টাকা','number',1),N]]};
+const KEY='jafar-v1';let db={},pond='',tab='home',edit=null,month=today().slice(0,7),q='',armed=null;
+try{db=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+for(const k in S)db[k]=db[k]||[];
+function today(){const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){msg('সেভ হয়নি! ব্যাকআপ নিন।')}}
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const num=v=>+v||0,tk=v=>'৳'+Math.round(v).toLocaleString('bn-BD'),bn=v=>num(v).toLocaleString('bn-BD');
+const total=r=>num(r.kg)*num(r.rate),due=r=>r.paid===''||r.paid==null?0:Math.max(0,total(r)-num(r.paid));
+const sum=(a,f)=>a.reduce((s,r)=>s+f(r),0);
+function msg(t){$('#m').insertAdjacentHTML('afterbegin','<div class="c">'+t+'</div>')}
+function go(t){tab=t;edit=null;q='';draw()}
+function draw(){
+const tabs=[['home','হোম'],...Object.entries(S).map(([k,v])=>[k,v[0]]),['backup','ব্যাকআপ']];
+$('#nav').innerHTML=tabs.map(([k,l])=>`<button class="${k==tab?'on':''}" onclick="go('${k}')">${l}</button>`).join('');
+tab=='home'?home():tab=='backup'?backup():page()}
+function home(){
+const m=k=>db[k].filter(r=>r.date.startsWith(month)&&(!pond||r.pond==pond));
+const pr=ponds().filter(()=>!pond).map(p=>{const f=k=>db[k].filter(r=>r.pond==p&&r.date.startsWith(month)),s=sum(f('sale'),total),e=sum(['stock','feed','treat'],k=>sum(f(k),r=>num(r.cost)));return `<div>${esc(p)}: বিক্রি ${tk(s)} · খরচ ${tk(e)} · ${s>=e?'লাভ':'ক্ষতি'} ${tk(Math.abs(s-e))}</div>`}).join('');
+const sales=sum(m('sale'),total),exp=sum(['stock','feed','treat','cost'],k=>sum(m(k),r=>num(r.cost)));
+const card=(l,v)=>`<div class="c">${l}<b class="n">${v}</b></div>`;
+const fish={};m('sale').forEach(r=>fish[r.fish]=(fish[r.fish]||0)+num(r.kg));
+const next=db.treat.filter(r=>r.next>=today()).sort((a,b)=>a.next.localeCompare(b.next)).slice(0,5);
+$('#m').innerHTML=`<label>পুকুর<select onchange="pond=this.value;draw()"><option value="">সব পুকুর</option>${ponds().map(p=>`<option ${p==pond?'selected':''}>${esc(p)}</option>`).join('')}</select></label><label>মাস<input type="month" value="${month}" onchange="month=this.value||month;draw()"></label><div class="g">
+${card('মোট বিক্রি',tk(sales))}${card('মোট খরচ',tk(exp))}${card(sales>=exp?'লাভ':'ক্ষতি',tk(Math.abs(sales-exp)))}${card('মোট বাকি (সব মাস)',tk(sum(db.sale.filter(r=>!pond||r.pond==pond),due)))}
+${card('আজকের বিক্রি',tk(sum(db.sale.filter(r=>r.date==today()),total)))}${card('খাবার (কেজি)',bn(sum(m('feed'),r=>num(r.kg))))}</div>
+${pr?`<div class="c"><b>পুকুর অনুযায়ী (এই মাস)</b>${pr}</div>`:''}<div class="c"><b>মাছ অনুযায়ী বিক্রি</b>${Object.entries(fish).map(([f,k])=>`<div>${esc(f)}: ${bn(k)} কেজি</div>`).join('')||'<div><small>এই মাসে বিক্রি নেই</small></div>'}</div>
+<div class="c"><b>আসন্ন ট্রিটমেন্ট</b>${next.map(r=>`<div>${esc(r.next)} — ${esc(r.item)} ${esc(r.pond)}</div>`).join('')||'<div><small>কিছু নেই</small></div>'}</div>`}
+function page(){
+const [title,fs]=S[tab],old=db[tab].find(r=>r.id===edit)||{date:today()};
+$('#m').innerHTML=`<form class="c" id="f"><b>${edit?'সংশোধন':'নতুন'}: ${title}</b>`+fs.map(f=>`<label>${f.l}${f.o?`<select name="${f.k}">${f.o.map(o=>`<option ${old[f.k]==o?'selected':''}>${o}</option>`).join('')}</select>`:`<input name="${f.k}" type="${f.t}" ${f.t=='number'?'step="any" min="0"':''} ${f.r?'required':''} ${f.k=='pond'?'list="ponds"':''} value="${esc(old[f.k])}">`}</label>`).join('')+`<datalist id="ponds">${ponds().map(p=>`<option value="${esc(p)}">`).join('')}</datalist><button class="on">সেভ করুন</button></form><input placeholder="🔍 খুঁজুন (নাম, তারিখ)" oninput="q=this.value;list()"><div id="l"></div>`;
+$('#f').onsubmit=e=>{e.preventDefault();const r=Object.fromEntries(new FormData(e.target));r.id=edit||Date.now();
+const i=db[tab].findIndex(x=>x.id===r.id);i<0?db[tab].push(r):db[tab][i]=r;edit=null;save();draw()};
+list()}
+function list(){
+const fs=S[tab][1];
+$('#l').innerHTML=db[tab].filter(r=>Object.values(r).join(' ').toLowerCase().includes(q.toLowerCase())).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id).map(r=>`<div class="c">${fs.filter(f=>r[f.k]).map(f=>`<div><small>${f.l.split(' (')[0]}:</small> ${esc(r[f.k])}</div>`).join('')}
+${tab=='sale'?`<b class="n">মোট ${tk(total(r))}${due(r)?' · বাকি '+tk(due(r)):''}</b>`:''}
+${tab=='treat'&&r.next?`<button onclick="cal(${+r.id})">📅 ক্যালেন্ডারে যোগ</button> `:''}<button onclick="edit=${+r.id};page();scrollTo(0,0)">সংশোধন</button> <button onclick="del(${+r.id})">${armed===r.id?'নিশ্চিত? আবার চাপুন':'মুছুন'}</button></div>`).join('')||'<p><small>কোনো হিসাব নেই</small></p>'}
+function ponds(){return[...new Set(Object.keys(S).flatMap(k=>db[k].map(r=>(r.pond||'').trim())).filter(Boolean))]}
+function openUrl(u){try{Android.open(u)}catch(e){window.open(u,'_blank')}}
+function cal(id){const r=db.treat.find(x=>x.id===id),d=r.next.replace(/-/g,''),e=new Date(r.next+'T00:00:00Z');e.setUTCDate(e.getUTCDate()+1);
+openUrl('https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent('ট্রিটমেন্ট: '+r.item+' '+(r.pond||''))+'&dates='+d+'/'+e.toISOString().slice(0,10).replace(/-/g,'')+'&details='+encodeURIComponent((r.dose||'')+' '+(r.note||'')))}
+function toDrive(){const t=JSON.stringify(db);try{Android.share(t)}catch(e){navigator.share?navigator.share({title:'Jafar Fisheries Backup',text:t}).catch(()=>{}):msg('উপরের লেখাটা কপি করে রাখুন।')}}
+function del(id){if(armed!==id){armed=id}else{db[tab]=db[tab].filter(r=>r.id!==id);armed=null;save()}list()}
+function backup(){
+$('#m').innerHTML=`<div class="c"><button class="on" onclick="toDrive()">☁️ Google Drive-এ ব্যাকআপ পাঠান</button><br><small>শেয়ার মেনু থেকে Drive বেছে নিন। ফিরিয়ে আনতে Drive-এর ফাইলের লেখা কপি করে নিচে পেস্ট করুন।</small></div><div class="c">নিচের লেখাটা কপি করে WhatsApp বা Google Drive-এ রেখে দিন।<textarea id="t" rows="6" readonly onclick="this.select()"></textarea></div><div class="c">ব্যাকআপ ফিরিয়ে আনতে এখানে পেস্ট করুন (বর্তমান হিসাব বদলে যাবে)<textarea id="i" rows="4"></textarea><br><button onclick="restore()">ফিরিয়ে আনুন</button></div>`;
+$('#t').value=JSON.stringify(db)}
+function restore(){try{const d=JSON.parse($('#i').value);if(!Object.keys(S).every(k=>Array.isArray(d[k])))throw 0;db=d;save();go('home')}catch(e){msg('ব্যাকআপ লেখাটা সঠিক নয়।')}}
+draw();
+</script></body></html>

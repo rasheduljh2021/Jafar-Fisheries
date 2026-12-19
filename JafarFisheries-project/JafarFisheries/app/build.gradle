@@ -1,0 +1,11 @@
+plugins { id 'com.android.application' }
+def ks = rootProject.file('upload-key.jks')
+android {
+  namespace 'com.jafar.fisheries'
+  compileSdk 36
+  defaultConfig { applicationId 'com.jafar.fisheries'; minSdk 24; targetSdk 36; versionCode 1; versionName '1.0' }
+  signingConfigs { if (ks.exists()) { upload {
+    def pw = rootProject.file('pass.txt').text.trim()
+    storeFile ks; storePassword pw; keyAlias 'jafar'; keyPassword pw } } }
+  buildTypes { release { if (ks.exists()) signingConfig signingConfigs.upload } }
+}
